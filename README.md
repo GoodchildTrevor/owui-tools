@@ -1,14 +1,15 @@
 # owui-tools
 
-Functions for [Open WebUI](https://github.com/open-webui/open-webui) that connect a chat to self-hosted services: image generation, document search and audio transcription.
+Functions and a tool for [Open WebUI](https://github.com/open-webui/open-webui): image generation, document search and audio transcription through self-hosted services, and media metadata lookups through public APIs.
 
 | File | Type | What it does |
 |---|---|---|
 | [`image_gen.py`](image_gen.py) | Filter | Generates an image when the user asks for one in the chat |
+| [`media_lookup.py`](media_lookup.py) | Tool | Looks up films, series, games, books, comics and music for the model |
 | [`rag_agent`](rag_agent) | Filter | Adds documents found by a search agent to the prompt |
 | [`transcriber.py`](transcriber.py) | Pipe | Transcribes audio and video files attached to a message |
 
-The status lines and messages that the functions show to the user are in Russian.
+The status lines and messages that `image_gen.py`, `rag_agent` and `transcriber.py` show to the user are in Russian.
 
 ---
 
@@ -18,6 +19,8 @@ The status lines and messages that the functions show to the user are in Russian
 2. Create a function and paste the contents of one file.
 3. Enable the function. A filter must also be switched on for the models that use it, or globally. The pipe appears in the model list as **WhisperX Transcription**.
 4. Set the valves of the function where it has them.
+
+The tool `media_lookup.py` goes to **Workspace → Tools** instead: create a tool, paste the file, then enable it for the models that use it.
 
 The files need `requests`, `aiohttp` and `pydantic`, which Open WebUI already has.
 
@@ -40,6 +43,45 @@ Messages without such a request pass through unchanged.
 | `YOUR_IMAGE_SERVER` | URL of the image endpoint that returns a PNG, for example `POST /generate` of [text2image](https://github.com/GoodchildTrevor/text2image) |
 | `YOUR_OLLAMA_SERVER` | URL of the Ollama `/api/generate` endpoint |
 | `MODEL_HERE` | Name of the Ollama model that writes the prompt |
+
+---
+
+## media_lookup.py
+
+A tool that the model calls to look up media metadata. It returns JSON with a `source` and `data`, or an `error`.
+
+| Group | Functions |
+|---|---|
+| Search | `search_media`, `search_music` |
+| Details | `get_media_details`, `get_music_artist_details`, `get_music_album_details`, `get_tmdb_season_details`, `get_tmdb_episode_details` |
+| Pictures, trailers, people | `get_media_images`, `get_media_videos`, `get_media_credits` |
+| Similar, trending, discovery | `get_similar_media`, `get_similar_artists`, `get_artist_top_tracks`, `get_trending`, `list_genres`, `discover_media`, `get_igdb_upcoming_games` |
+| Lists | `get_hardcover_author_books`, `get_comicvine_volume_issues` |
+| Steam account | `get_steam_owned_games`, `get_steam_recently_played`, `get_steam_achievements` |
+
+- `get_media_details` returns a ready poster line, and `get_media_images` a Markdown table of screenshots; the model pastes them into the answer as they are. Trailers from TMDB and IGDB are YouTube embeds; Steam trailers are links.
+- For games, IGDB is the main source; Steam adds store data, the user's library and achievements.
+- MusicBrainz allows one request per second, so the tool spaces its MusicBrainz calls. Last.fm is not used: since 2026-12-01 its API needs a paid plan.
+- media-lookup-mcp, an MCP server for Claude Code, imports this file as its API layer. Keep the interfaces of the adapter classes stable, or change both projects together.
+
+**Sources and keys.** Each user enters their own keys in the tool's user valves. A source without its key answers with an error; the others still work.
+
+| Source | Media | User valves |
+|---|---|---|
+| TMDB | films, series | `tmdb_bearer_token` (read access token, preferred) or `tmdb_api_key`; `tmdb_content_rating_countries` (default `US,RU`) |
+| IGDB | games | `igdb_client_id`, `igdb_client_secret` (a Twitch application) |
+| Steam | games, the user's library | `steam_api_key`, `steam_id` (64-bit SteamID) |
+| Hardcover | books | `hardcover_api_token` |
+| ComicVine | comics | `comicvine_api_key` |
+| MusicBrainz, ListenBrainz | music | no key; `musicbrainz_contact_email` goes into the User-Agent, as their usage policy asks |
+
+**Valves:**
+
+| Valve | Default | Meaning |
+|---|---|---|
+| `max_images` | `4` | Largest number of screenshots per `get_media_images` call |
+| `max_videos` | `2` | Largest number of trailers per `get_media_videos` call |
+| `screenshot_grid_columns` | `4` | Columns of the screenshot table |
 
 ---
 
